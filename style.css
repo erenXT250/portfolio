@@ -46,6 +46,7 @@ body {
     -webkit-backdrop-filter: blur(12px);
     border-bottom: 1px solid var(--glass-border);
     transition: background 0.3s ease;
+    transform: translateZ(0);
 }
 
 .nav-content {
@@ -196,6 +197,7 @@ body {
     opacity: 0;
     transform: translateY(40px) scale(0.95);
     transition: opacity 1.6s ease-in-out, transform 1.6s ease-in-out;
+    will-change: opacity, transform;
 }
 
 .showcase-panel.out-down {

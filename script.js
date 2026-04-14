@@ -22,9 +22,38 @@ const loadedIcons = iconUrls.map(url => {
 
 let particlesArray = [];
 let scrollY = 0;
+let ticking = false;
+
+const heroRender = document.querySelector('.hero-render');
+const parallaxContainers = document.querySelectorAll('.parallax-container');
 
 window.addEventListener('scroll', () => {
     scrollY = window.scrollY;
+    
+    if (!ticking) {
+        window.requestAnimationFrame(() => {
+            // READ phase
+            const updates = [];
+            parallaxContainers.forEach(container => {
+                const rect = container.getBoundingClientRect();
+                if (rect.top < window.innerHeight && rect.bottom > 0) {
+                    const distance = (window.innerHeight - rect.top) * -0.06;
+                    updates.push({ container, distance });
+                }
+            });
+            
+            // WRITE phase
+            if (heroRender) {
+                heroRender.style.transform = `translate3d(0, ${scrollY * -0.15}px, 0)`;
+            }
+            updates.forEach(({ container, distance }) => {
+                container.style.transform = `translate3d(0, ${distance}px, 0)`;
+            });
+            
+            ticking = false;
+        });
+        ticking = true;
+    }
 });
 
 class Particle {
@@ -54,6 +83,10 @@ class Particle {
         
         // Parallax depth multiplier
         this.parallaxSpeed = this.scale * 0.25;
+        
+        // Pre-rendering cache
+        this.preRendered = false;
+        this.offscreenCanvas = document.createElement('canvas');
     }
 
     update() {
@@ -82,16 +115,40 @@ class Particle {
     draw() {
         if (!this.img.complete) return;
         
+        // Render the blurred icon onto an offscreen canvas ONCE to save performance
+        if (!this.preRendered) {
+            const padding = this.blur * 2 + 10;
+            this.offscreenCanvas.width = this.size + padding * 2;
+            this.offscreenCanvas.height = this.size + padding * 2;
+            
+            const oCtx = this.offscreenCanvas.getContext('2d');
+            oCtx.filter = `blur(${this.blur}px)`;
+            
+            // Draw into the center of offscreen canvas
+            oCtx.translate(this.offscreenCanvas.width / 2, this.offscreenCanvas.height / 2);
+            oCtx.drawImage(this.img, -this.size / 2, -this.size / 2, this.size, this.size);
+            this.preRendered = true;
+        }
+        
         ctx.save();
         ctx.globalAlpha = this.opacity;
-        ctx.filter = `blur(${this.blur}px)`;
         
         // Calculate Y with parallax
         const finalY = this.y - (scrollY * this.parallaxSpeed);
         
         ctx.translate(this.x, finalY);
         ctx.rotate(this.angle);
-        ctx.drawImage(this.img, -this.size/2, -this.size/2, this.size, this.size);
+        
+        // Draw the pre-rendered canvas instead of applying filter dynamically
+        if (this.preRendered) {
+            ctx.drawImage(
+                this.offscreenCanvas, 
+                -this.offscreenCanvas.width / 2, 
+                -this.offscreenCanvas.height / 2
+            );
+        } else {
+            ctx.drawImage(this.img, -this.size / 2, -this.size / 2, this.size, this.size);
+        }
         ctx.restore();
     }
 }
@@ -185,24 +242,4 @@ tiltImages.forEach(img => {
 });
 
 
-// Parallax scrolling effect
-window.addEventListener('scroll', () => {
-    const scrolled = window.scrollY;
-    
-    // Slow drift for hero render (if returning hero image later)
-    const heroRender = document.querySelector('.hero-render');
-    if (heroRender) {
-        heroRender.style.transform = `translateY(${scrolled * -0.15}px)`;
-    }
-    
-    // Subtle parallax depth for layout containers
-    const parallaxContainers = document.querySelectorAll('.parallax-container');
-    parallaxContainers.forEach(container => {
-        const rect = container.getBoundingClientRect();
-        // only process if in viewport
-        if (rect.top < window.innerHeight && rect.bottom > 0) {
-            const distance = (window.innerHeight - rect.top) * -0.06;
-            container.style.transform = `translateY(${distance}px)`;
-        }
-    });
-});
+// Parallax scrolling effect is now handled in the optimized scroll listener above.
